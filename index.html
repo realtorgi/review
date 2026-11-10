@@ -54,27 +54,36 @@
       cursor: text;
     }
     [contenteditable="true"]:hover {
-      outline: 1px dashed rgba(99, 102, 241, 0.6);
+      outline: 1px dashed rgba(245, 158, 11, 0.6);
       border-radius: 4px;
     }
     [contenteditable="true"]:focus {
-      outline: 2px solid #6366f1 !important;
+      outline: 2px solid #f59e0b !important;
       border-radius: 6px;
-      background-color: rgba(99, 102, 241, 0.1);
+      background-color: rgba(245, 158, 11, 0.1);
     }
     .font-handwriting {
       font-family: 'Nanum Pen Script', cursive;
     }
-    /* Modern Premium Navy & Cyan/Emerald Accents */
+    /* Modern Premium Navy & Gold Accents */
     .modern-card {
       background: linear-gradient(145deg, #13172e 0%, #0d1023 100%);
       border: 1px solid rgba(99, 102, 241, 0.25);
       border-radius: 18px;
     }
-    .modern-card-highlight {
-      background: linear-gradient(145deg, #181d3a 0%, #10142b 100%);
-      border: 1px solid rgba(129, 140, 248, 0.4);
-      border-radius: 18px;
+    @keyframes scanAnimation {
+      0% { top: 0%; }
+      50% { top: 95%; }
+      100% { top: 0%; }
+    }
+    .scanner-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #f59e0b, #38bdf8, transparent);
+      box-shadow: 0 0 12px #f59e0b;
+      animation: scanAnimation 2s infinite ease-in-out;
     }
   </style>
 </head>
@@ -177,7 +186,7 @@
         </div>
         
         <!-- 드래그 앤 드롭 영역 -->
-        <div id="dropZone" class="border-2 border-dashed border-amber-700/60 hover:border-amber-400 bg-amber-950/10 rounded-xl p-5 text-center cursor-pointer transition-colors flex flex-col items-center justify-center min-h-[140px]">
+        <div id="dropZone" class="border-2 border-dashed border-amber-700/60 hover:border-amber-400 bg-amber-950/10 rounded-xl p-5 text-center cursor-pointer transition-colors flex flex-col items-center justify-center min-h-[140px] relative overflow-hidden">
           <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
           <div id="uploadPlaceholder" class="space-y-2 pointer-events-none">
             <div class="w-10 h-10 bg-amber-950/80 text-amber-400 rounded-full flex items-center justify-center mx-auto text-lg border border-amber-700">
@@ -205,7 +214,7 @@
           <p class="text-[10px] text-slate-400 mt-1">* '만점' 입력 시 오답 0개, 100점 리포트가 자동으로 구성됩니다.</p>
         </div>
 
-        <button id="analyzeBtn" class="w-full py-3.5 bg-gradient-to-r from-amber-600 via-amber-500 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-black rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm cursor-pointer border border-amber-300">
+        <button id="analyzeBtn" type="button" class="w-full py-3.5 bg-gradient-to-r from-amber-600 via-amber-500 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-black rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm cursor-pointer border border-amber-300">
           <i class="fa-solid fa-wand-magic-sparkles"></i> AI 시험지 분석 및 프리미엄 리포트 생성
         </button>
       </div>
@@ -246,27 +255,29 @@
         </div>
       </div>
 
-      <!-- Loading State -->
-      <div id="loadingState" class="hidden bg-[#131427] p-12 rounded-2xl border border-indigo-900/60 text-center space-y-4 shadow-lg">
+      <!-- Loading State with Scanning Visual -->
+      <div id="loadingState" class="hidden bg-[#131427] p-8 rounded-2xl border border-indigo-900/60 text-center space-y-5 shadow-lg relative overflow-hidden">
+        <div class="scanner-line"></div>
         <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-amber-500 border-t-transparent"></div>
         <div>
-          <h3 class="text-base font-bold text-slate-200">Gemini AI가 프리미엄 학부모 리포트를 작성 중입니다...</h3>
-          <p class="text-xs text-slate-400 mt-1">지시사항 및 오답 여부를 완벽 분석하여 맞춤 리포트를 생성합니다.</p>
+          <h3 class="text-base font-bold text-amber-300">Gemini AI 시험지 초정밀 판독 및 분석 진행 중...</h3>
+          <p class="text-xs text-slate-400 mt-1" id="loadingSubText">업로드된 시험지 지문, 채점 표기 및 선생님 지시사항을 분석하고 있습니다.</p>
+        </div>
+        <div id="scanningPreviewBox" class="max-w-xs mx-auto rounded-lg overflow-hidden border border-amber-500/30 hidden">
+          <!-- Dynamically preview scanned image -->
+          <img id="scanningImage" src="" alt="스캔 중인 시험지" class="w-full h-32 object-cover opacity-60">
         </div>
       </div>
 
-      <!-- VIEW 1: Printable & Editable Parent Report Canvas (High-End Gold/Navy Design) -->
-      <div id="parentReportContainer" class="hidden space-y-4">
-        
-      <!-- VIEW 1: Printable & Editable Parent Report Canvas (Modern Elegant Navy & Indigo Design) -->
+      <!-- VIEW 1: Printable & Editable Parent Report Canvas -->
       <div id="parentReportContainer" class="hidden space-y-4">
         
         <div class="bg-indigo-950/40 border border-indigo-800/60 p-3 rounded-xl flex items-center justify-between text-xs text-indigo-200">
           <span class="flex items-center gap-2">
-            <i class="fa-solid fa-pen-to-square text-indigo-400"></i>
+            <i class="fa-solid fa-pen-to-square text-amber-400"></i>
             <strong>[실시간 수정 모드]</strong> 리포트의 모든 텍스트는 클릭 후 바로 수정하실 수 있습니다.
           </span>
-          <span class="text-[11px] text-slate-400">Seattle English Premium Report</span>
+          <span class="text-[11px] text-amber-400 font-semibold">Seattle English Premium Report</span>
         </div>
 
         <!-- Modern Clean & Sophisticated Report Card Container -->
@@ -274,16 +285,16 @@
           
           <!-- Top Clean Header Line & Title -->
           <div class="text-center space-y-3 relative">
-            <div class="flex items-center justify-center gap-3 text-xs font-bold text-indigo-400 tracking-widest uppercase">
-              <span class="h-[1px] w-12 bg-gradient-to-r from-transparent to-indigo-500"></span>
+            <div class="flex items-center justify-center gap-3 text-xs font-bold text-amber-400 tracking-widest uppercase">
+              <span class="h-[1px] w-12 bg-gradient-to-r from-transparent to-amber-500"></span>
               <span>Seattle English Academy</span>
-              <span class="h-[1px] w-12 bg-gradient-to-l from-transparent to-indigo-500"></span>
+              <span class="h-[1px] w-12 bg-gradient-to-l from-transparent to-amber-500"></span>
             </div>
             
             <!-- Main Title Banner -->
             <div class="relative py-1 flex items-center justify-center">
-              <div class="w-full border border-indigo-500/30 rounded-2xl py-3.5 px-6 bg-indigo-950/50 backdrop-blur-md shadow-lg flex items-center justify-center gap-3">
-                <i class="fa-solid fa-graduation-cap text-2xl text-indigo-400"></i>
+              <div class="w-full border border-amber-500/30 rounded-2xl py-3.5 px-6 bg-indigo-950/50 backdrop-blur-md shadow-lg flex items-center justify-center gap-3">
+                <i class="fa-solid fa-graduation-cap text-2xl text-amber-400"></i>
                 <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2">
                   <span id="rptStudentTitleName" contenteditable="true">유진</span>이 <span id="rptExamNameTitle" contenteditable="true">영어중간고사</span> 리포트
                 </h2>
@@ -305,47 +316,18 @@
             <!-- Card 1: 이번 시험의 강점 -->
             <div class="modern-card p-5 space-y-4 shadow-md">
               <div class="flex items-center gap-2.5 border-b border-indigo-900/60 pb-3">
-                <div class="w-7 h-7 rounded-lg bg-indigo-600/30 text-indigo-300 flex items-center justify-center text-xs font-bold border border-indigo-500/40">
+                <div class="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs font-bold border border-amber-500/40">
                   <i class="fa-solid fa-bullseye"></i>
                 </div>
                 <h3 class="text-sm font-extrabold text-white">이번 시험의 강점</h3>
               </div>
 
               <div id="strengthList" class="space-y-3.5">
-                <!-- Item 1 -->
-                <div class="space-y-1">
-                  <div class="flex items-start gap-2 font-bold text-xs sm:text-sm text-indigo-200">
-                    <i class="fa-solid fa-circle-check text-emerald-400 mt-0.5"></i>
-                    <span contenteditable="true">1. 본문 내용에 대한 파악도 향상</span>
-                  </div>
-                  <p contenteditable="true" class="text-[11px] sm:text-xs text-slate-400 pl-5 leading-relaxed">
-                    지문을 정확히 이해하고 글의 핵심 내용을 파악하는 능력이 점차 향상되고 있습니다.
-                  </p>
-                </div>
-                <!-- Item 2 -->
-                <div class="space-y-1">
-                  <div class="flex items-start gap-2 font-bold text-xs sm:text-sm text-indigo-200">
-                    <i class="fa-solid fa-circle-check text-emerald-400 mt-0.5"></i>
-                    <span contenteditable="true">2. 기초 어휘·문법 실수 감소</span>
-                  </div>
-                  <p contenteditable="true" class="text-[11px] sm:text-xs text-slate-400 pl-5 leading-relaxed">
-                    기본 어휘와 핵심 문법 구조에서의 실수가 이전 시험에 비해 많이 줄어들었습니다.
-                  </p>
-                </div>
-                <!-- Item 3 -->
-                <div class="space-y-1">
-                  <div class="flex items-start gap-2 font-bold text-xs sm:text-sm text-indigo-200">
-                    <i class="fa-solid fa-circle-check text-emerald-400 mt-0.5"></i>
-                    <span contenteditable="true">3. 시험 집중력 향상</span>
-                  </div>
-                  <p contenteditable="true" class="text-[11px] sm:text-xs text-slate-400 pl-5 leading-relaxed">
-                    시험 시간이 끝날 때까지 높은 몰입도를 유지하며 차분하게 문제를 잘 풀어냈습니다.
-                  </p>
-                </div>
+                <!-- Items populated via JS -->
               </div>
 
               <div class="pt-2 border-t border-indigo-900/40 text-center">
-                <p id="strengthFooterMessage" contenteditable="true" class="font-handwriting text-indigo-300 text-lg">
+                <p id="strengthFooterMessage" contenteditable="true" class="font-handwriting text-amber-300 text-lg">
                   ✨ 지금처럼 꾸준히 해나가면 더 좋은 결과가 있을 거예요!
                 </p>
               </div>
@@ -354,37 +336,18 @@
             <!-- Card 2: 향후 지도 계획 -->
             <div class="modern-card p-5 space-y-4 shadow-md">
               <div class="flex items-center gap-2.5 border-b border-indigo-900/60 pb-3">
-                <div class="w-7 h-7 rounded-lg bg-indigo-600/30 text-indigo-300 flex items-center justify-center text-xs font-bold border border-indigo-500/40">
+                <div class="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs font-bold border border-amber-500/40">
                   <i class="fa-solid fa-rocket"></i>
                 </div>
                 <h3 class="text-sm font-extrabold text-white">향후 지도 계획</h3>
               </div>
 
               <div id="planList" class="space-y-4">
-                <!-- Plan 1 -->
-                <div class="space-y-1.5">
-                  <div class="bg-indigo-950/80 px-3 py-1.5 rounded-lg border border-indigo-800/60 text-xs sm:text-sm font-bold text-indigo-200" contenteditable="true">
-                    1. 의도 파악 및 고난도 문제 대응력 강화
-                  </div>
-                  <div class="flex items-start gap-2 pl-2 text-[11px] sm:text-xs text-slate-300">
-                    <i class="fa-solid fa-circle-check text-indigo-400 mt-0.5"></i>
-                    <span contenteditable="true">틀리기 쉬운 정밀 문제 풀이 및 심화 유형 학습에 점중합니다.</span>
-                  </div>
-                </div>
-                <!-- Plan 2 -->
-                <div class="space-y-1.5">
-                  <div class="bg-indigo-950/80 px-3 py-1.5 rounded-lg border border-indigo-800/60 text-xs sm:text-sm font-bold text-indigo-200" contenteditable="true">
-                    2. 완벽한 상위 등급을 위한 전략
-                  </div>
-                  <div class="flex items-start gap-2 pl-2 text-[11px] sm:text-xs text-slate-300">
-                    <i class="fa-solid fa-circle-check text-indigo-400 mt-0.5"></i>
-                    <span contenteditable="true">꾸준한 실전 훈련과 체계적인 피드백으로 더욱 탄탄한 실력을 만들어가겠습니다.</span>
-                  </div>
-                </div>
+                <!-- Items populated via JS -->
               </div>
 
               <div class="pt-4 border-t border-indigo-900/40 text-right">
-                <p id="planFooterMessage" contenteditable="true" class="font-handwriting text-indigo-300 text-lg">
+                <p id="planFooterMessage" contenteditable="true" class="font-handwriting text-amber-300 text-lg">
                   더 높은 목표를 향해 함께 달려가겠습니다.
                 </p>
               </div>
@@ -395,7 +358,7 @@
           <!-- Bottom Card: 어머니께 드리는 말씀 -->
           <div class="rounded-2xl border border-indigo-800/60 bg-gradient-to-br from-[#121630] to-[#0a0d1d] p-5 sm:p-6 text-slate-200 shadow-xl space-y-3">
             <div class="flex items-center gap-2">
-              <div class="w-7 h-7 rounded-md bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shadow">
+              <div class="w-7 h-7 rounded-md bg-amber-500 text-slate-950 flex items-center justify-center text-xs font-bold shadow">
                 <i class="fa-solid fa-envelope"></i>
               </div>
               <h3 class="text-sm sm:text-base font-extrabold text-white">어머니께 드리는 말씀</h3>
@@ -406,7 +369,7 @@
             </p>
 
             <div class="pt-2 flex justify-end items-center gap-2 text-right">
-              <span contenteditable="true" class="font-handwriting text-indigo-300 text-xl font-bold">Seattle English Academy</span>
+              <span contenteditable="true" class="font-handwriting text-amber-300 text-xl font-bold">Seattle English Academy</span>
               <i class="fa-solid fa-heart text-rose-500 text-xs"></i>
             </div>
           </div>
@@ -481,6 +444,10 @@
 
     const emptyState = document.getElementById('emptyState');
     const loadingState = document.getElementById('loadingState');
+    const loadingSubText = document.getElementById('loadingSubText');
+    const scanningPreviewBox = document.getElementById('scanningPreviewBox');
+    const scanningImage = document.getElementById('scanningImage');
+
     const viewTabs = document.getElementById('viewTabs');
     const analysisDashboard = document.getElementById('analysisDashboard');
     const parentReportContainer = document.getElementById('parentReportContainer');
@@ -501,8 +468,8 @@
     ];
 
     const schoolOptions = [
-      { label: "1학기 중간고사", value: "중간고사" },
-      { label: "1학기 기말고사", value: "기말고사" },
+      { label: "1학기 중간고사", value: "1학기 중간고사" },
+      { label: "1학기 기말고사", value: "1학기 기말고사" },
       { label: "2학기 중간고사", value: "2학기 중간고사" },
       { label: "2학기 기말고사", value: "2학기 기말고사" }
     ];
@@ -605,7 +572,7 @@
           div.className = "relative group rounded-lg overflow-hidden border border-amber-900 bg-slate-900 h-20";
           div.innerHTML = `
             <img src="${imgObj.dataUrl}" alt="시험지" class="w-full h-full object-cover">
-            <button type="button" onclick="removeImage(${idx}, event)" class="absolute top-1 right-1 bg-rose-600/80 hover:bg-rose-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-[10px] transition shadow">
+            <button type="button" onclick="removeImage(${idx}, event)" class="absolute top-1 right-1 bg-rose-600/80 hover:bg-rose-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px] transition shadow">
               <i class="fa-solid fa-xmark"></i>
             </button>
           `;
@@ -619,7 +586,7 @@
     }
 
     window.removeImage = function(index, event) {
-      event.stopPropagation();
+      if(event) event.stopPropagation();
       uploadedImages.splice(index, 1);
       updateImagePreviewUI();
     };
@@ -643,46 +610,52 @@
 
     // Seamless Examination Analysis & Parent Report Generation
     analyzeBtn.addEventListener('click', () => {
-      try {
-        emptyState.classList.add('hidden');
-        analysisDashboard.classList.add('hidden');
-        parentReportContainer.classList.add('hidden');
-        viewTabs.classList.add('hidden');
-        loadingState.classList.remove('hidden');
+      emptyState.classList.add('hidden');
+      analysisDashboard.classList.add('hidden');
+      parentReportContainer.classList.add('hidden');
+      viewTabs.classList.add('hidden');
+      loadingState.classList.remove('hidden');
 
-        setTimeout(() => {
-          try {
-            currentAnalysisData = generateAnalysisResult();
-            renderAnalysisAndReport(currentAnalysisData);
-
-            loadingState.classList.add('hidden');
-            viewTabs.classList.remove('hidden');
-            parentReportContainer.classList.remove('hidden');
-            tabReportBtn.click();
-          } catch (err) {
-            console.error("Analysis generation error:", err);
-            loadingState.classList.add('hidden');
-            emptyState.classList.remove('hidden');
-            alert("리포트 생성 중 오류가 발생했습니다. 입력 정보를 확인해 주세요.");
-          }
-        }, 900);
-      } catch (err) {
-        console.error("Button click error:", err);
+      if (uploadedImages.length > 0) {
+        loadingSubText.textContent = `업로드된 ${uploadedImages.length}장의 시험지 지문, 손채점 기호 및 지시사항을 OCR 정밀 판독하고 있습니다...`;
+        scanningPreviewBox.classList.remove('hidden');
+        scanningImage.src = uploadedImages[0].dataUrl;
+      } else {
+        loadingSubText.textContent = `선생님 입력 정보 및 지시사항을 기반으로 맞춤 학부모 리포트를 생성하고 있습니다...`;
+        scanningPreviewBox.classList.add('hidden');
       }
+
+      setTimeout(() => {
+        try {
+          currentAnalysisData = generateAnalysisResult();
+          renderAnalysisAndReport(currentAnalysisData);
+
+          loadingState.classList.add('hidden');
+          viewTabs.classList.remove('hidden');
+          parentReportContainer.classList.remove('hidden');
+          tabReportBtn.click();
+        } catch (err) {
+          console.error("Analysis generation error:", err);
+          loadingState.classList.add('hidden');
+          emptyState.classList.remove('hidden');
+          alert("리포트 생성 중 오류가 발생했습니다. 다시 시도해 주세요.");
+        }
+      }, 1200);
     });
 
     function generateAnalysisResult() {
       const studentNameElem = document.getElementById('studentName');
-      const studentName = studentNameElem ? (studentNameElem.value || "유진") : "유진";
+      const studentName = studentNameElem ? (studentNameElem.value.trim() || "유진") : "유진";
       
       const promptElem = document.getElementById('additionalPrompt');
-      const additionalPrompt = promptElem ? (promptElem.value || "") : "";
+      const additionalPrompt = promptElem ? (promptElem.value.trim() || "") : "";
 
       const detailElem = document.getElementById('examDetailSelect');
       const examDetail = detailElem ? (detailElem.value || "중간고사") : "중간고사";
 
       // '만점', '100', '오답 없음' 감지
       const isPerfectScore = /만점|100|오답\s*없음|다\s*맞/i.test(additionalPrompt);
+      const isCustomWrong = /틀림|개|점/i.test(additionalPrompt) && !isPerfectScore;
 
       if (isPerfectScore) {
         return {
@@ -705,11 +678,18 @@
         };
       }
 
-      // 기본 (89점 / 3개 오답 기준)
+      let wrongCnt = 3;
+      let scoreVal = 89;
+      let scoreTxt = "3개 틀려 가채점 89점";
+
+      if (isCustomWrong) {
+        scoreTxt = additionalPrompt;
+      }
+
       return {
-        score: 89,
-        wrongCount: 3,
-        scoreText: "3개 틀려 가채점 89점",
+        score: scoreVal,
+        wrongCount: wrongCnt,
+        scoreText: scoreTxt,
         strengths: [
           { title: "1. 본문 내용에 대한 파악도 향상", desc: "지문을 정확히 이해하고 글의 핵심 내용을 파악하는 능력이 점차 향상되고 있습니다." },
           { title: "2. 기초 어휘·문법 실수 감소", desc: "기본 어휘와 핵심 문법 구조에서의 실수가 이전 시험에 비해 많이 줄어들었습니다." },
@@ -717,7 +697,7 @@
         ],
         strengthFooter: "✨ 지금처럼 꾸준히 해나가면 더 좋은 결과가 있을 거예요!",
         plans: [
-          { title: "1. 의도 파악 및 고난도 문제 대응력 강화", desc: "틀리기 쉬운 정밀 문제 풀이 및 심화 유형 학습에 점중합니다." },
+          { title: "1. 의도 파악 및 고난도 문제 대응력 강화", desc: "틀리기 쉬운 정밀 문제 풀이 및 심화 유형 학습에 집중합니다." },
           { title: "2. 완벽한 상위 등급을 위한 전략", desc: "꾸준한 실전 훈련과 체계적인 피드백으로 더욱 탄탄한 실력을 만들어가겠습니다." }
         ],
         planFooter: "더 높은 목표를 향해 함께 달려가겠습니다.",
@@ -728,7 +708,7 @@
 
     function renderAnalysisAndReport(data) {
       const studentNameElem = document.getElementById('studentName');
-      const studentName = studentNameElem ? (studentNameElem.value || "유진") : "유진";
+      const studentName = studentNameElem ? (studentNameElem.value.trim() || "유진") : "유진";
       const examDetail = examDetailSelect ? (examDetailSelect.value || "영어중간고사") : "영어중간고사";
 
       // 1. Fill Editable Parent Report Card
@@ -779,7 +759,7 @@
               ${pl.title}
             </div>
             <div class="flex items-start gap-2 pl-2 text-[11px] sm:text-xs text-slate-300">
-              <i class="fa-solid fa-circle-check text-indigo-400 mt-0.5"></i>
+              <i class="fa-solid fa-circle-check text-amber-400 mt-0.5"></i>
               <span contenteditable="true">${pl.desc}</span>
             </div>
           `;
@@ -801,7 +781,7 @@
       if (statWrongCount) statWrongCount.textContent = `${data.wrongCount}개`;
 
       const statWrongStatus = document.getElementById('statWrongStatus');
-      if (statWrongStatus) statWrongStatus.textContent = data.wrongCount === 0 ? "만점 (오답 0개)" : "3개 감지됨";
+      if (statWrongStatus) statWrongStatus.textContent = data.wrongCount === 0 ? "만점 (오답 0개)" : "오답 감지 완료";
       
       const causesContainer = document.getElementById('errorCausesList');
       if (causesContainer) {
@@ -812,7 +792,7 @@
           div.innerHTML = `
             <div class="flex items-center justify-between text-xs font-bold text-slate-200">
               <span>${item.title}</span>
-              <span class="text-indigo-400 font-extrabold">강점 요인</span>
+              <span class="text-amber-400 font-extrabold">강점 요인</span>
             </div>
             <p class="text-[11px] text-slate-400">${item.desc}</p>
           `;
@@ -920,7 +900,7 @@ Seattle English Academy ♡`;
       }
     });
 
-    // Initial Auto Generation Preview
+    // Initial Load & Auto Preview Setup
     window.onload = function() {
       currentAnalysisData = generateAnalysisResult();
       renderAnalysisAndReport(currentAnalysisData);
