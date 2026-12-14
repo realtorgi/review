@@ -964,35 +964,101 @@
       const promptText = additionalPrompt || "";
       const combinedSource = `${promptText}\n${pdfExtractedTextContext || ""}`;
 
-      // 점수 추출 (예: "68점", "가채점 74점")
+      // 만점 / 오답 없음 여부 우선 판독
+      const isPerfectScore = /만점|100\s*점|틀린\s*것\s*없이|틀린\s*문항\s*없이|오답\s*없음|전부\s*정답|다\s*맞/.test(combinedSource);
+
+      // 점수 추출 (예: "68점", "가채점 74점", "만점")
       const scoreMatch = promptText.match(/(\d{1,3})\s*점/);
-      let parsedScore = scoreMatch ? Math.min(100, Math.max(0, parseInt(scoreMatch[1], 10))) : null;
+      let parsedScore = isPerfectScore
+        ? 100
+        : (scoreMatch ? Math.min(100, Math.max(0, parseInt(scoreMatch[1], 10))) : null);
 
-      // 틀린 문항 번호 추출 (예: "8, 10, 13, 16, 17, 18, 23번 틀림")
+      // 틀린 문항 번호 추출 (만점인 경우 빈 배열 유지)
       const wrongNums = [];
-      const wrongSectionMatch = promptText.match(/([0-9,\s]+)\s*번?\s*(?:틀림|오답|미스)/);
-      const numSource = wrongSectionMatch ? wrongSectionMatch[1] : promptText;
-      const numMatches = numSource.match(/\b([1-9]|[1-4][0-9]|50)\b/g);
-      if (numMatches && wrongSectionMatch) {
-        numMatches.forEach(n => {
-          const val = parseInt(n, 10);
-          if (val >= 1 && val <= 50 && !wrongNums.includes(val)) wrongNums.push(val);
-        });
+      if (!isPerfectScore) {
+        const wrongSectionMatch = promptText.match(/([0-9,\s]+)\s*번?\s*(?:틀림|오답|미스)/);
+        const numSource = wrongSectionMatch ? wrongSectionMatch[1] : promptText;
+        const numMatches = numSource.match(/\b([1-9]|[1-4][0-9]|50)\b/g);
+        if (numMatches && wrongSectionMatch) {
+          numMatches.forEach(n => {
+            const val = parseInt(n, 10);
+            if (val >= 1 && val <= 50 && !wrongNums.includes(val)) wrongNums.push(val);
+          });
+        }
+        wrongNums.sort((a, b) => a - b);
       }
-      wrongNums.sort((a, b) => a - b);
 
-      const wrongCount = wrongNums.length > 0 ? wrongNums.length : (hasNotes ? Math.max(3, uploadedNotePages.length * 2) : 3);
+      const wrongCount = isPerfectScore ? 0 : (wrongNums.length > 0 ? wrongNums.length : 0);
       if (parsedScore === null) {
-        parsedScore = Math.max(40, Math.min(98, 100 - wrongCount * 4));
+        parsedScore = wrongCount > 0 ? Math.max(40, Math.min(98, 100 - wrongCount * 4)) : 100;
       }
 
-      const scoreBadgeText = scoreMatch
-        ? `${wrongCount}문항 오답 · 가채점 ${parsedScore}점`
-        : (hasNotes ? `오답노트 ${uploadedNotePages.length}p 집중 분석 · 가채점 ${parsedScore}점` : `가채점 ${parsedScore}점`);
+      const scoreBadgeText = isPerfectScore
+        ? `틀린 문항 없이 만점(100점)`
+        : (scoreMatch
+          ? `${wrongCount > 0 ? wrongCount + '문항 오답 · ' : ''}가채점 ${parsedScore}점`
+          : (hasNotes ? `오답노트 ${uploadedNotePages.length}p 확인 · ${parsedScore}점` : `${parsedScore}점`));
 
       const mentionedGrammar = /문법|어법|개수형|시제|수일치/.test(combinedSource);
       const mentionedKeywordHabit = /키워드\s*매칭|단어\s*매칭|성급/.test(combinedSource);
       const mentionedHighSchool = /고등부|입시/.test(combinedSource);
+
+      if (isPerfectScore) {
+        const perfectMotherLines = [
+          `어머님, ${calledName} 오늘 치른 ${examYear} ${studentGrade} ${examDetail}에서 틀린 문항 없이 만점(100점)을 받았습니다! 진심으로 축하드립니다.`,
+          hasNotes
+            ? `함께 올려주신 오답노트(${uploadedNotePages.length}페이지)와 시험지(${uploadedImages.length}페이지) 내용을 꼼꼼히 확인한 결과, 출제된 핵심 문법과 독해 문항을 정확히 이해하고 실수 없이 완벽하게 풀어낸 것이 확인되었습니다.`
+            : `시험지(${uploadedImages.length}페이지) 전체를 살펴본 결과, 지문 독해력과 문항 해결력이 매우 안정적으로 발휘되어 만점이라는 훌륭한 결실로 이어졌습니다.`,
+          promptText
+            ? `선생님께서 남겨주신 말씀("${promptText}")처럼 ${calledName}가 이번 시험에서 보여준 집중력과 완성도는 매우 돋보입니다. ${mentionedHighSchool ? '고등부 입시까지도 지금의 꼼꼼한 풀이 습관과 고난도 문항 대비력을 흔들림 없이 이어갈 수 있도록 끝까지 꼼꼼히 지도하겠습니다.' : '앞으로도 자만하지 않고 꼼꼼히 검산하는 습관을 유지하며 상위권 실력을 굳건히 이어갈 수 있도록 지도하겠습니다.'}`
+            : `앞으로도 지금처럼 차분하고 정확하게 문제를 풀어가는 습관을 잘 유지하여 최상위권 실력을 이어갈 수 있도록 지도하겠습니다.`
+        ];
+
+        return {
+          score: 100,
+          wrongCount: 0,
+          wrongQuestionNumbers: [],
+          scoreBadgeText: scoreBadgeText,
+          mainWeaknessSummary: "오답 없음 (전 문항 정답 · 만점 달성)",
+          examDiagnosisSummary: `${examYear} ${studentGrade} ${examDetail} 만점(100점) 달성`,
+          strengths: [
+            {
+              title: "1. 전 문항 무오답 · 만점(100점) 달성",
+              desc: "시험지 및 오답노트 확인 결과 틀린 문항 없이 전 문항을 정확하게 해결한 탁월한 성취를 보였습니다."
+            },
+            {
+              title: "2. 정확한 지문 독해 및 문항 검증력",
+              desc: "지문의 핵심 논리와 출제 의도를 놓치지 않고 선택지 및 서술·어법 조건을 끝까지 꼼꼼히 대조했습니다."
+            },
+            {
+              title: "3. 안정적인 실전 집중력",
+              desc: "시험 내내 흐트러지지 않는 집중력으로 실수를 최소화하며 완성도 높은 결과를 만들어냈습니다."
+            }
+          ],
+          strengthFooter: "✨ 틀린 문제 없이 만점! 흔들림 없는 실력을 응원합니다!",
+          plans: [
+            {
+              title: "1. 고난도 심화 및 서술형·어법 유지 훈련",
+              desc: "만점에 안주하지 않고 난도가 더 높은 심화 지문과 변형 어법 문항을 꾸준히 접하며 실전 감각을 더욱 단단히 다집니다."
+            },
+            {
+              title: "2. 시간 관리 및 최종 검산 습관 고도화",
+              desc: "시험 종료 전 남은 시간을 활용해 핵심 단서와 조건을 한 번 더 점검하는 습관을 체화하여 다음 시험에서도 만점을 이어갑니다."
+            }
+          ],
+          planFooter: mentionedHighSchool ? "고등부 입시까지 빈틈없는 만점 실력으로!" : "완벽한 집중력으로 다음 시험도 만점 도전!",
+          motherComment: perfectMotherLines.join("\n\n"),
+          questionDiagnostics: [],
+          radarScores: {
+            vocabulary: 96,
+            listening: 98,
+            reading: 97,
+            blankInfer: 96,
+            writing: 96,
+            longText: 97
+          }
+        };
+      }
 
       const mainWeaknessSummary = mentionedGrammar && mentionedKeywordHabit
         ? "개수형 어법 및 키워드 매칭 풀이 습관 보완"
@@ -1051,7 +1117,7 @@
       return {
         score: parsedScore,
         wrongCount: wrongCount,
-        wrongQuestionNumbers: wrongNums.length > 0 ? wrongNums : [8, 16, 23],
+        wrongQuestionNumbers: wrongNums,
         scoreBadgeText: scoreBadgeText,
         mainWeaknessSummary: mainWeaknessSummary,
         examDiagnosisSummary: examDiagnosisSummary,
@@ -1168,8 +1234,8 @@ ${pdfExtractedTextContext ? `[PDF에서 정밀 추출된 실제 원문 텍스트
 
         const parts = [{ text: userPromptText }];
 
-        // 오답노트 이미지 먼저 배치 (최대 6장 우선 전송으로 속도 및 성공률 극대화)
-        uploadedNotePages.slice(0, 6).forEach((img, idx) => {
+        // 오답노트 이미지 먼저 배치 (최대 4장 우선 전송으로 페이로드 크기 및 응답 속도 최적화)
+        uploadedNotePages.slice(0, 4).forEach((img, idx) => {
           parts.push({ text: `--- [오답노트 ${idx + 1}페이지: ${img.name}] (최우선 집중 분석 대상) ---` });
           parts.push({
             inlineData: {
@@ -1179,8 +1245,8 @@ ${pdfExtractedTextContext ? `[PDF에서 정밀 추출된 실제 원문 텍스트
           });
         });
 
-        // 시험지 이미지 배치 (최대 8장 전송으로 페이로드 안정화)
-        uploadedImages.slice(0, 8).forEach((img, idx) => {
+        // 시험지 이미지 배치 (최대 5장 전송으로 타임아웃 방지 및 안정적 판독)
+        uploadedImages.slice(0, 5).forEach((img, idx) => {
           parts.push({ text: `--- [시험지 ${idx + 1}페이지: ${img.name}] ---` });
           parts.push({
             inlineData: {
