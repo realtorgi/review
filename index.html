@@ -268,6 +268,14 @@
     <!-- Right Column: Navigation Tabs & Analysis / Report View (8 cols) -->
     <section class="lg:col-span-8 space-y-6">
 
+      <div class="bg-[#131427] p-4 rounded-xl border border-indigo-900/60">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white">저장된 분석 결과</h2>
+          <span id="reviewSyncStatus" class="text-[11px] text-slate-400">Firebase 연결 중...</span>
+        </div>
+        <div id="savedReviewReports" class="mt-3 flex flex-wrap gap-2 text-xs text-slate-400">연결 후 다른 기기의 결과가 표시됩니다.</div>
+      </div>
+
       <!-- Tab Navigation -->
       <div id="viewTabs" class="hidden flex flex-wrap items-center justify-between gap-2 bg-[#131427] p-1.5 rounded-xl border border-indigo-900/60">
         <div class="flex items-center gap-2">
@@ -495,6 +503,81 @@
     let uploadedNotePages = []; // 오답노트 (PDF 각 페이지 및 이미지)
     let currentAnalysisData = null;
     let radarChartInstance = null;
+    let reviewReports = [];
+    let reviewDbApi = null;
+    let reviewSaveReady = false;
+
+    async function startReviewSync() {
+      const [{ initializeApp }, { getAuth, signInAnonymously }, firestore] = await Promise.all([
+        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+      ]);
+      const app = initializeApp({ apiKey: 'AIzaSyDJDQCw0b8K99E1m03YvvaTh_d549nkYrY', authDomain: 'seattlegi.firebaseapp.com', projectId: 'seattlegi', storageBucket: 'seattlegi.firebasestorage.app', messagingSenderId: '235459471260', appId: '1:235459471260:web:68c88e054969e020330a59' }, 'sea-review-reports-app');
+      const auth = getAuth(app);
+      try { await signInAnonymously(auth); } catch (error) { console.warn('리뷰 익명 인증:', error.code || error.message); }
+      const db = firestore.getFirestore(app);
+      const reportsCol = firestore.collection(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'reviewReports');
+      reviewDbApi = { collection: reportsCol, doc: firestore.doc, setDoc: firestore.setDoc };
+      reviewSaveReady = true;
+      document.getElementById('reviewSyncStatus').textContent = 'Firebase 실시간 동기화 중';
+      firestore.onSnapshot(reportsCol, snapshot => {
+        reviewReports = snapshot.docs.map(item => ({ ...item.data(), id: item.id })).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        const host = document.getElementById('savedReviewReports');
+        host.innerHTML = reviewReports.length ? reviewReports.slice(0, 30).map(item => `<button type="button" data-review-id="${item.id}" class="rounded-lg border border-indigo-800 bg-indigo-950/50 px-3 py-2 text-left hover:border-amber-500"><span class="font-bold text-amber-300">${escapeReviewHtml(item.studentName)} · ${escapeReviewHtml(item.examDetail)}</span><span class="block mt-1 text-slate-400">${escapeReviewHtml(item.createdAt)}</span></button>`).join('') : '<span>저장된 분석 결과가 없습니다.</span>';
+        host.querySelectorAll('[data-review-id]').forEach(button => button.addEventListener('click', () => {
+          const item = reviewReports.find(report => report.id === button.dataset.reviewId);
+          if (!item) return;
+          document.getElementById('studentName').value = item.studentName || '';
+          document.getElementById('studentGrade').value = item.studentGrade || document.getElementById('studentGrade').value;
+          document.getElementById('examYear').value = item.examYear || document.getElementById('examYear').value;
+          document.getElementById('examType').value = item.examType || document.getElementById('examType').value;
+          updateExamDetailOptions();
+          document.getElementById('examDetailSelect').value = item.examDetail || '';
+          currentAnalysisData = item.analysis;
+          renderAnalysisAndReport(item.analysis);
+          document.getElementById('emptyState').classList.add('hidden');
+          document.getElementById('viewTabs').classList.remove('hidden');
+          document.getElementById('parentReportContainer').classList.remove('hidden');
+          document.getElementById('tabReportBtn').click();
+        }));
+      }, error => {
+        console.error('리뷰 결과 동기화 오류:', error);
+        document.getElementById('reviewSyncStatus').textContent = '클라우드 동기화 오류';
+      });
+    }
+
+    function escapeReviewHtml(value) {
+      return String(value || '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+    }
+
+    async function saveReviewReport(data) {
+      if (!reviewSaveReady || !reviewDbApi) {
+        showToast('분석은 완료됐지만 Firebase 연결이 없어 저장하지 못했습니다.', true);
+        return;
+      }
+      const record = {
+        id: `${Date.now()}_${crypto.randomUUID().slice(0, 8)}`,
+        studentName: document.getElementById('studentName').value.trim() || '유진',
+        studentGrade: document.getElementById('studentGrade').value,
+        examYear: document.getElementById('examYear').value,
+        examType: document.getElementById('examType').value,
+        examDetail: document.getElementById('examDetailSelect').value,
+        analysis: JSON.parse(JSON.stringify(data)),
+        createdAt: new Date().toISOString()
+      };
+      try {
+        await reviewDbApi.setDoc(reviewDbApi.doc(reviewDbApi.collection, record.id), record);
+      } catch (error) {
+        console.error('리뷰 결과 저장 오류:', error);
+        showToast('분석 결과를 저장하지 못했습니다. Firebase 권한을 확인해 주세요.', true);
+      }
+    }
+
+    startReviewSync().catch(error => {
+      console.error('리뷰 Firebase 연결 오류:', error);
+      document.getElementById('reviewSyncStatus').textContent = 'Firebase 연결 실패';
+    });
 
     const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('fileInput');
@@ -1343,6 +1426,7 @@ ${pdfExtractedTextContext ? `[PDF에서 정밀 추출된 실제 원문 텍스트
         const aiData = await callGeminiWithRetry(payload);
         currentAnalysisData = aiData;
         renderAnalysisAndReport(aiData);
+        await saveReviewReport(aiData);
 
         loadingState.classList.add('hidden');
         viewTabs.classList.remove('hidden');
@@ -1365,6 +1449,7 @@ ${pdfExtractedTextContext ? `[PDF에서 정밀 추출된 실제 원문 텍스트
         });
         currentAnalysisData = fallbackData;
         renderAnalysisAndReport(fallbackData);
+        await saveReviewReport(fallbackData);
 
         loadingState.classList.add('hidden');
         viewTabs.classList.remove('hidden');
